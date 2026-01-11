@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>眼力大考驗 (題目優化版)</title>
+    <style>
+        :root {
+            --primary: #4361EE;
+            --secondary: #3F37C9;
+            --accent: #F72585;
+            --dark: #2B2D42;
+            --light: #EDF2F4;
+            --correct: #4CC9F0;
+            --wrong: #EF233C;
+            --danger: #D90429;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+            background-color: #8D99AE;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #game-box {
+            width: 95%;
+            max-width: 650px;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.2);
+            padding: 20px;
+            text-align: center;
+            position: relative;
+            min-height: 650px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f8f9fa;
+            padding: 8px 15px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+            font-weight: bold;
+            color: var(--dark);
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.05);
+            font-size: 0.9rem;
+        }
+
+        .scene { display: none; height: 100%; flex-direction: column; justify-content: center; align-items: center; animation: fadeIn 0.3s ease; flex: 1; }
+        .scene.active { display: flex; }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.98); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        /* 畫布設定 */
+        .canvas-frame {
+            width: 100%;
+            height: 380px;
+            background: #eee;
+            border-radius: 15px;
+            margin-bottom: 15px;
+            overflow: hidden;
+            border: 4px solid var(--dark);
+            position: relative;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.1);
+        }
+
+        /* 核對用的畫布設定 */
+        .review-frame {
+            width: 100%;
+            height: 300px;
+            border: 2px solid #ccc;
+            border-radius: 10px;
+            margin: 10px auto;
+            background: #f9f9f9;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        svg { width: 100%; height: 100%; display: block; }
+
+        h1 { color: var(--secondary); margin: 0 0 10px 0; }
+        h2 { color: var(--dark); margin: 5px 0; }
+        p { color: #555; line-height: 1.5; }
+
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.1rem;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #2b2682;
+            transition: transform 0.1s;
+            margin: 10px;
+        }
+        .btn:disabled {
+            background: #ccc;
+            box-shadow: none;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .btn:active:not(:disabled) { transform: translateY(4px); box-shadow: none; }
+        
+        .diff-btn { width: 80%; margin: 8px 0; padding: 15px; font-weight: bold; }
+        .diff-easy { background: #4CC9F0; box-shadow: 0 4px 0 #3aa1c2; }
+        .diff-normal { background: #4361EE; box-shadow: 0 4px 0 #2b41ab; }
+        .diff-hard { background: #F72585; box-shadow: 0 4px 0 #c21d68; }
+
+        .btn-quit {
+            background: var(--danger);
+            color: white;
+            border: none;
+            padding: 5px 12px;
+            font-size: 0.8rem;
+            border-radius: 15px;
+            cursor: pointer;
+            margin-left: 10px;
+            box-shadow: 0 2px 0 #8f021b;
+        }
+        .btn-quit:active { transform: translateY(2px); box-shadow: none; }
+
+        .timer-wrap { width: 100%; height: 8px; background: #ddd; border-radius: 4px; margin: 10px 0; overflow: hidden; }
+        .timer-bar { height: 100%; background: var(--accent); width: 100%; }
+
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 10px; }
+        .opt-btn {
+            background: white; border: 2px solid #ddd; padding: 15px; border-radius: 12px;
+            font-size: 1.1rem; color: var(--dark); cursor: pointer; transition: 0.2s;
+            font-weight: bold;
+        }
+        .opt-btn:hover:not(:disabled) { background: var(--light); border-color: var(--primary); }
+        .correct { background: var(--correct) !important; color: white !important; border-color: var(--correct) !important; }
+        .wrong { background: var(--wrong) !important; color: white !important; border-color: var(--wrong) !important; }
+
+        .mute-btn { position: absolute; top: 15px; right: 15px; font-size: 1.5rem; cursor: pointer; z-index: 10; opacity: 0.7; }
+        .badge { padding: 3px 8px; border-radius: 4px; font-size: 0.8rem; color: white; background: #ccc; }
+        .stat-group { display: flex; align-items: center; gap: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="game-box">
+        <div class="mute-btn" onclick="toggleAudio()">🔊</div>
+        
+        <div id="status-bar" class="status-bar" style="opacity:0;">
+            <div class="stat-group">
+                <button class="btn-quit" onclick="quitGame()">🚪 放棄挑戰</button>
+                <span id="diff-label" class="badge"></span>
+            </div>
+            <div class="stat-group">
+                <span>🏆 <span id="score-val">0</span></span>
+                <span>🚩 <span id="round-val">1</span>/5</span>
+            </div>
+        </div>
+
+        <div id="s-start" class="scene active">
+            <h1>👀 眼力大考驗</h1>
+            <div style="font-size: 4rem; margin: 10px;">🧠</div>
+            <p>題目優化版：只問看得到的事實！</p>
+            <p style="font-size: 0.9rem; color: #888;">請選擇挑戰難度</p>
+            
+            <button class="btn diff-btn diff-easy" onclick="startGame('easy')">
+                🌱 簡單 (無干擾，時間充裕)
+            </button>
+            <button class="btn diff-btn diff-normal" onclick="startGame('normal')">
+                🔥 普通 (少量雜物，標準時間)
+            </button>
+            <button class="btn diff-btn diff-hard" onclick="startGame('hard')">
+                💀 困難 (眼花撩亂，時間緊迫)
+            </button>
+        </div>
+
+        <div id="s-memory" class="scene">
+            <h2 style="color:var(--accent)">剩餘時間：<span id="time-txt"></span></h2>
+            <div class="timer-wrap"><div id="t-bar" class="timer-bar"></div></div>
+            
+            <div id="canvas-game" class="canvas-frame"></div>
+            <p>請專注記憶圖片中的<b>顏色</b>與<b>數量</b>！</p>
+        </div>
+
+        <div id="s-quiz" class="scene">
+            <h3 style="color:var(--secondary)">❓ 隨機提問</h3>
+            <div style="background:#f0f8ff; padding:20px; border-radius:10px; width:100%; margin-bottom:15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05);">
+                <h2 id="q-text" style="font-size:1.5rem; color: var(--dark);">題目載入中</h2>
+            </div>
+            <div id="opts-area" class="options-grid"></div>
+        </div>
+
+        <div id="s-feedback" class="scene">
+            <div id="fb-icon" style="font-size:3rem; margin-top:0;"></div>
+            <h2 id="fb-msg" style="margin: 5px 0;"></h2>
+            <p id="fb-ans" style="color:#666; margin: 5px 0;"></p>
+            
+            <p style="font-size:0.9rem; color:#888;">👇 剛剛的圖片 👇</p>
+            <div id="canvas-review" class="review-frame"></div>
+
+            <button class="btn" onclick="nextRound()">下一題 ➔</button>
+        </div>
+
+        <div id="s-final" class="scene">
+            <div style="font-size:4rem;">📊</div>
+            <h2>測驗結束</h2>
+            <div style="background:#fff; padding:20px; border-radius:15px; border:2px dashed #ccc; margin:20px 0; width:80%;">
+                <p>最終得分</p>
+                <h1 style="font-size:3rem; margin:10px 0;"><span id="final-score">0</span> / 5</h1>
+            </div>
+            <p id="rank-title" style="font-size:1.5rem; font-weight:bold; color:var(--primary);"></p>
+            <button class="btn" onclick="location.reload()">回到主選單</button>
+        </div>
+    </div>
+
+    <script>
+        // ===========================================
+        // 題庫資料 (題目修正：移除室內/室外等空間邏輯題，只問直觀數量與顏色)
+        // ===========================================
+        const allLevels = [
+            {
+                theme: "快樂農場", bg: "#87CEEB", ground: "#90BE6D",
+                items: [
+                    {t:"🏠",x:25,y:55,s:90}, 
+                    {t:"🐄",x:60,y:65,s:70}, 
+                    {t:"🐖",x:40,y:75,s:50}, 
+                    {t:"🐔",x:55,y:80,s:35}, {t:"🐔",x:80,y:82,s:30},
+                    {t:"🍎",x:15,y:80,s:40}, {t:"🍎",x:25,y:85,s:35}, {t:"🍎",x:10,y:65,s:35}
+                ],
+                decor: ["🌱", "🌿", "🌼", "🌻", "☁️"],
+                qs: [
+                    {q:"畫面中總共有幾隻雞？", o:["1隻","2隻","3隻","0隻"], a:"2隻"},
+                    {q:"地上有幾顆蘋果？", o:["1顆","2顆","3顆","4顆"], a:"3顆"},
+                    {q:"四隻腳的動物共有幾隻？", o:["2隻 (牛+豬)","3隻","1隻","0隻"], a:"2隻 (牛+豬)"}, 
+                    {q:"房子屋頂是什麼顏色？", o:["紅色/棕色","藍色","綠色","紫色"], a:"紅色/棕色"},
+                    {q:"畫面中共有幾種不同的動物？", o:["3種","2種","4種","5種"], a:"3種"},
+                    {q:"天空中出現了幾個太陽？", o:["0個","1個","2個","3個"], a:"0個"}
+                ]
+            },
+            {
+                theme: "深海世界", bg: "#023E8A", ground: "#F4A261",
+                items: [
+                    {t:"🐙",x:50,y:50,s:80}, 
+                    {t:"🐠",x:20,y:30,s:40}, {t:"🐠",x:80,y:40,s:35}, {t:"🐠",x:30,y:80,s:30},
+                    {t:"🐡",x:75,y:60,s:50}, 
+                    {t:"🦀",x:15,y:85,s:40}, {t:"🦀",x:25,y:80,s:35}, 
+                    {t:"⚓",x:85,y:85,s:50}
+                ],
+                decor: ["🫧", "🌿", "🪸", "🐚", "🔹"],
+                qs: [
+                    {q:"畫面中有幾隻熱帶魚(黃/藍色)？", o:["2隻","3隻","4隻","1隻"], a:"3隻"},
+                    {q:"總共有幾隻螃蟹？", o:["1隻","2隻","3隻","4隻"], a:"2隻"},
+                    {q:"章魚有幾隻腳？", o:["多隻/不確定","4隻","2隻","0隻"], a:"多隻/不確定"},
+                    {q:"海裡最大隻的動物是？", o:["章魚","熱帶魚","螃蟹","河豚"], a:"章魚"},
+                    {q:"人造物品(船錨)有幾個？", o:["1個","2個","3個","0個"], a:"1個"},
+                    {q:"河豚(刺刺的魚)有幾隻？", o:["1隻","2隻","3隻","0隻"], a:"1隻"}
+                ]
+            },
+            {
+                theme: "外太空", bg: "#000000", ground: "transparent",
+                items: [
+                    {t:"🚀",x:50,y:50,s:90}, 
+                    {t:"🌎",x:15,y:80,s:70}, 
+                    {t:"🛸",x:80,y:20,s:60}, {t:"🛸",x:70,y:35,s:40}, 
+                    {t:"👾",x:20,y:20,s:50}, 
+                    {t:"👨‍🚀",x:30,y:60,s:40}
+                ],
+                decor: ["⭐", "🌟", "✨", "☄️", "🌑", "🪐"],
+                qs: [
+                    {q:"畫面中有幾艘外星飛碟(UFO)？", o:["1艘","2艘","3艘","0艘"], a:"2艘"},
+                    {q:"火箭的機身主要顏色？", o:["紅色/白色","綠色","紫色","全黑"], a:"紅色/白色"},
+                    {q:"畫面中有幾個地球？", o:["1個","2個","3個","0個"], a:"1個"},
+                    {q:"外星怪物的顏色是？", o:["紫色/綠色","紅色","黃色","藍色"], a:"紫色/綠色"},
+                    {q:"畫面中有幾位人類太空人？", o:["1位","2位","3位","0位"], a:"1位"},
+                    {q:"所有飛行載具(火箭+飛碟)加起來有幾個？", o:["2個","3個","4個","1個"], a:"3個"}
+                ]
+            },
+            {
+                theme: "交通大亂", bg: "#EDF2F4", ground: "#8D99AE",
+                items: [
+                    {t:"🚌",x:50,y:55,s:90}, 
+                    {t:"🚗",x:20,y:65,s:60}, {t:"🚗",x:85,y:75,s:55}, {t:"🚗",x:10,y:80,s:50},
+                    {t:"🚓",x:80,y:50,s:60}, 
+                    {t:"🚦",x:30,y:30,s:50}
+                ],
+                decor: ["💨", "🛑", "🚧", "⛽", "🛣️"],
+                qs: [
+                    {q:"畫面中總共有幾台一般小汽車(不含警車/巴士)？", o:["1台","2台","3台","4台"], a:"3台"},
+                    {q:"全部的車輛(含巴士警車)加起來有幾台？", o:["3台","4台","5台","6台"], a:"5台"},
+                    {q:"紅綠燈現在顯示什麼燈？", o:["紅燈","綠燈","黃燈","全暗"], a:"紅燈"},
+                    {q:"畫面中最大的車輛是？", o:["巴士","汽車","警車","機車"], a:"巴士"},
+                    {q:"畫面中有幾台摩托車(機車)？", o:["0台","1台","2台","3台"], a:"0台"},
+                    {q:"畫面中有幾位警察(👮)？", o:["0位","1位","2位","3位"], a:"0位"} // 修正：此場景目前沒有警察item，所以答案是0
+                ]
+            },
+            {
+                theme: "糖果屋", bg: "#FFC8DD", ground: "#BDE0FE",
+                items: [
+                    {t:"🏠",x:50,y:50,s:90}, 
+                    {t:"🍩",x:20,y:30,s:50}, {t:"🍩",x:80,y:20,s:45},
+                    {t:"🍰",x:20,y:75,s:50}, 
+                    {t:"🍭",x:50,y:85,s:40}, {t:"🍭",x:85,y:80,s:35}, {t:"🍭",x:15,y:60,s:30}
+                ],
+                decor: ["🍬", "🧁", "🍓", "🍒", "🍫"],
+                qs: [
+                    {q:"畫面中有幾支棒棒糖？", o:["1支","2支","3支","4支"], a:"3支"},
+                    {q:"甜甜圈有幾個？", o:["1個","2個","3個","0個"], a:"2個"},
+                    {q:"中間下方的棒棒糖是什麼形狀？", o:["圓形","心形","星形","長條"], a:"圓形"},
+                    {q:"畫面中有幾支冰淇淋？", o:["0支","1支","2支","3支"], a:"0支"},
+                    {q:"蛋糕切成什麼形狀？", o:["三角形","圓形","方形","愛心"], a:"三角形"},
+                    {q:"甜點種類(不含房子)共有幾種？", o:["3種","4種","5種","2種"], a:"3種"} 
+                ]
+            },
+            {
+                theme: "醫院", bg: "#CAF0F8", ground: "#FFF",
+                items: [
+                    {t:"👨‍⚕️",x:40,y:60,s:80}, {t:"👩‍⚕️",x:70,y:60,s:80}, 
+                    {t:"🚑",x:20,y:65,s:70}, 
+                    {t:"💊",x:20,y:30,s:40}, {t:"💊",x:35,y:35,s:35},
+                    {t:"💉",x:50,y:30,s:40},
+                    {t:"🏥",x:80,y:20,s:60} // [修正] 確保有建築物，以符合邏輯
+                ],
+                decor: ["🦠", "🩹", "🩸", "🩻", "🩺"],
+                qs: [
+                    {q:"畫面中有幾位醫護人員？", o:["2位","1位","3位","0位"], a:"2位"},
+                    {q:"空中有幾顆藥丸膠囊？", o:["1顆","2顆","3顆","4顆"], a:"2顆"},
+                    {q:"救護車是什麼顏色的？", o:["白色","紅色","黃色","黑色"], a:"白色"},
+                    {q:"針筒裡面有液體嗎？", o:["有","無","無(斷掉)","無(沒針頭)"], a:"有"},
+                    {q:"畫面中有幾棟醫院建築物(🏥)？", o:["1棟","2棟","3棟","0棟"], a:"1棟"}, // [修正] 直接問看到的建築物數量，不再問室內外
+                    {q:"男醫生的頭髮顏色？", o:["深色/黑","金色","紅色","光頭"], a:"深色/黑"}
+                ]
+            }
+        ];
+
+        // ===========================================
+        // 遊戲系統變數
+        // ===========================================
+        const TOTAL_ROUNDS = 5; 
+        let gameQueue = [];
+        let roundIndex = 0;
+        let currentScore = 0;
+        let difficulty = 'normal';
+        let timer;
+        let isMuted = false;
+        let currentDecor = []; 
+        let isGameRunning = false;
+
+        const diffSettings = {
+            'easy':   { time: 10, decorCount: 0 },
+            'normal': { time: 8,  decorCount: 5 }, 
+            'hard':   { time: 5,  decorCount: 20 } 
+        };
+
+        // ===========================================
+        // 音效系統
+        // ===========================================
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let bgmTimer;
+        let bgmIndex = 0;
+        const bgmNotes = [261.63, 329.63, 392.00, 523.25, 392.00, 329.63]; 
+
+        function tryResumeAudio() {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playBGM() {
+            if (isMuted || !isGameRunning) return;
+            const note = bgmNotes[bgmIndex % bgmNotes.length];
+            playTone(note, 0.2, 0.03); 
+            bgmIndex++;
+            bgmTimer = setTimeout(playBGM, 400); 
+        }
+
+        function stopBGM() {
+            clearTimeout(bgmTimer);
+            bgmIndex = 0;
+        }
+
+        function playTone(freq, duration, volume = 0.1, type = 'sine') {
+            tryResumeAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function playSound(type) {
+            if (isMuted) return;
+            const now = audioCtx.currentTime;
+            
+            if (type === 'tick') {
+                playTone(800, 0.1, 0.05, 'sine');
+            } else if (type === 'correct') {
+                playTone(440, 0.2, 0.1, 'triangle');
+                setTimeout(() => playTone(880, 0.3, 0.1, 'triangle'), 100);
+            } else if (type === 'wrong') {
+                playTone(150, 0.3, 0.1, 'sawtooth');
+                setTimeout(() => playTone(100, 0.3, 0.1, 'sawtooth'), 150);
+            } else if (type === 'start') {
+                playTone(300, 0.1, 0.1, 'square');
+                setTimeout(() => playTone(600, 0.2, 0.1, 'square'), 100);
+            }
+        }
+
+        function toggleAudio() {
+            isMuted = !isMuted;
+            document.querySelector('.mute-btn').innerText = isMuted ? "🔇" : "🔊";
+            tryResumeAudio();
+            if (!isMuted && isGameRunning) {
+                stopBGM(); 
+                playBGM();
+            }
+        }
+
+        function switchScene(id) {
+            document.querySelectorAll('.scene').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+
+        // ===========================================
+        // 繪圖核心
+        // ===========================================
+        function drawScene(data, containerId, isReview = false) {
+            const container = document.getElementById(containerId);
+            const setting = diffSettings[difficulty];
+            
+            let svgContent = `<rect width="100%" height="100%" fill="${data.bg}" />`;
+            
+            if(data.ground !== 'transparent') {
+                svgContent += `<rect y="65%" width="100%" height="35%" fill="${data.ground}" />`;
+            }
+
+            if (!isReview) {
+                currentDecor = [];
+                for(let i=0; i<setting.decorCount; i++) {
+                    const decorItem = data.decor[Math.floor(Math.random() * data.decor.length)];
+                    currentDecor.push({
+                        t: decorItem,
+                        x: Math.random() * 80 + 10,
+                        y: Math.random() * 80 + 10,
+                        s: Math.random() * 20 + 15, 
+                        o: Math.random() * 0.5 + 0.3 
+                    });
+                }
+            }
+
+            currentDecor.forEach(d => {
+                svgContent += `<text x="${d.x}%" y="${d.y}%" font-size="${d.s}" opacity="${d.o}" dominant-baseline="middle" text-anchor="middle" style="cursor:default;">${d.t}</text>`;
+            });
+
+            data.items.forEach(item => {
+                svgContent += `<text x="${item.x}%" y="${item.y}%" font-size="${item.s}" dominant-baseline="middle" text-anchor="middle" style="cursor:default; text-shadow: 2px 2px 0px rgba(0,0,0,0.1);">${item.t}</text>`;
+            });
+
+            container.innerHTML = `<svg viewBox="0 0 400 350" preserveAspectRatio="xMidYMid meet">${svgContent}</svg>`;
+        }
+
+        // ===========================================
+        // 遊戲流程
+        // ===========================================
+        function startGame(selectedDiff) {
+            tryResumeAudio(); 
+            playSound('start');
+
+            difficulty = selectedDiff;
+            roundIndex = 0;
+            currentScore = 0;
+            isGameRunning = true;
+            
+            stopBGM();
+            playBGM();
+
+            const label = document.getElementById('diff-label');
+            const map = {'easy':'簡單', 'normal':'普通', 'hard':'困難'};
+            const colorMap = {'easy':'#4CC9F0', 'normal':'#4361EE', 'hard':'#F72585'};
+            label.innerText = map[difficulty];
+            label.style.backgroundColor = colorMap[difficulty];
+
+            let shuffled = [...allLevels].sort(() => 0.5 - Math.random());
+            gameQueue = shuffled.slice(0, TOTAL_ROUNDS);
+            
+            document.getElementById('status-bar').style.opacity = 1;
+            playRound();
+        }
+
+        function quitGame() {
+            if (!confirm("確定要放棄挑戰回到主選單嗎？")) return;
+            isGameRunning = false;
+            stopBGM();
+            clearInterval(timer);
+            document.getElementById('status-bar').style.opacity = 0;
+            switchScene('s-start');
+        }
+
+        function updateStatus() {
+            document.getElementById('score-val').innerText = currentScore;
+            document.getElementById('round-val').innerText = Math.min(roundIndex + 1, TOTAL_ROUNDS);
+        }
+
+        function playRound() {
+            if (roundIndex >= TOTAL_ROUNDS) {
+                endGame();
+                return;
+            }
+
+            updateStatus();
+            const data = gameQueue[roundIndex];
+            
+            drawScene(data, 'canvas-game', false); 
+            switchScene('s-memory');
+
+            const setting = diffSettings[difficulty];
+            let t = setting.time;
+            const tTxt = document.getElementById('time-txt');
+            const tBar = document.getElementById('t-bar');
+            
+            tTxt.innerText = t + " 秒";
+            tBar.style.width = '100%';
+            tBar.style.transition = `width ${t}s linear`;
+            
+            requestAnimationFrame(() => {
+                tBar.style.width = '0%';
+            });
+
+            clearInterval(timer);
+            timer = setInterval(() => {
+                t--;
+                tTxt.innerText = t + " 秒";
+                if(t <= 3 && t >= 0) playSound('tick');
+                
+                if (t < 0) {
+                    clearInterval(timer);
+                    showQuiz();
+                }
+            }, 1000);
+        }
+
+        function showQuiz() {
+            const data = gameQueue[roundIndex];
+            
+            const qIndex = Math.floor(Math.random() * 6);
+            const qData = data.qs[qIndex]; 
+
+            switchScene('s-quiz');
+            document.getElementById('q-text').innerText = qData.q;
+
+            const area = document.getElementById('opts-area');
+            area.innerHTML = '';
+
+            let opts = [...qData.o];
+            opts.sort(() => Math.random() - 0.5);
+
+            opts.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'opt-btn';
+                btn.innerText = opt;
+                btn.onclick = () => checkAns(btn, opt, qData.a);
+                area.appendChild(btn);
+            });
+        }
+
+        function checkAns(btn, sel, ans) {
+            const all = document.querySelectorAll('.opt-btn');
+            all.forEach(b => b.disabled = true);
+
+            let isCorrect = false;
+            if (sel === ans) {
+                btn.classList.add('correct');
+                playSound('correct');
+                currentScore++;
+                isCorrect = true;
+            } else {
+                btn.classList.add('wrong');
+                playSound('wrong');
+                all.forEach(b => { if(b.innerText === ans) b.classList.add('correct'); });
+            }
+            
+            updateStatus();
+            setTimeout(() => showFeedback(isCorrect, ans), 1000);
+        }
+
+        function showFeedback(isWin, ans) {
+            switchScene('s-feedback');
+            const icon = document.getElementById('fb-icon');
+            const msg = document.getElementById('fb-msg');
+            const ansTxt = document.getElementById('fb-ans');
+
+            const data = gameQueue[roundIndex];
+            drawScene(data, 'canvas-review', true); 
+
+            if (isWin) {
+                icon.innerText = "🎉";
+                msg.innerText = "答對了！";
+                msg.style.color = "var(--correct)";
+                ansTxt.innerText = "";
+            } else {
+                icon.innerText = "😫";
+                msg.innerText = "殘念...";
+                msg.style.color = "var(--wrong)";
+                ansTxt.innerText = "正解是： " + ans;
+            }
+        }
+
+        function nextRound() {
+            roundIndex++;
+            playRound();
+        }
+
+        function endGame() {
+            isGameRunning = false;
+            stopBGM(); 
+            
+            switchScene('s-final');
+            document.getElementById('final-score').innerText = currentScore;
+            
+            const rTitle = document.getElementById('rank-title');
+            
+            let rank = "";
+            const ratio = currentScore / TOTAL_ROUNDS;
+
+            if (ratio === 1) rank = "👑 記憶之神：完全制霸";
+            else if (ratio >= 0.8) rank = "🦅 大師級：過目不忘";
+            else if (ratio >= 0.6) rank = "🧠 專家級：記憶超群";
+            else if (ratio >= 0.4) rank = "👀 普通級：還需努力";
+            else rank = "🐟 新手級：金魚腦袋";
+
+            rTitle.innerText = rank;
+        }
+
+    </script>
+</body>
+</html>
